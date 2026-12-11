@@ -9,7 +9,7 @@ from PIL import Image
 from werkzeug.exceptions import BadRequest
 from services.duplicate_service import iou
 from services.image_service import annotate, jpeg
-from services.severity_service import severity
+from services.video_scan import scan_frame
 
 
 def validate_video(path, header):
@@ -63,18 +63,8 @@ class RoadArea:
         crop = image.crop((self.x, self.y, self.x+self.width, self.y+self.height))
         pixels = np.array(crop)
         pixels[self.mask == 0] = 114
-        detections, _ = detector.predict(Image.fromarray(pixels), settings, background=True)
-        accepted = []
-        for item in detections:
-            x1,y1,x2,y2 = item["bounding_box"]
-            bounds = [x1+self.x, y1+self.y, x2+self.x, y2+self.y]
-            center = ((bounds[0]+bounds[2])/2, (bounds[1]+bounds[3])/2)
-            if cv2.pointPolygonTest(self.polygon, center, False) < 0:
-                continue
-            level, ratio = severity(bounds, image.width, image.height, settings)
-            accepted.append({**item, "bounding_box":bounds, "image_width":image.width, "image_height":image.height,
-                             "estimated_severity":level, "area_ratio":ratio})
-        return accepted
+        return scan_frame(detector, Image.fromarray(pixels), settings, polygon=self.polygon,
+                          offset=(self.x,self.y), frame_size=image.size)
 
 
 class MP4Writer:
@@ -156,7 +146,7 @@ def process_video(processor, detector, job, source, settings, gps):
                 if area:
                     active = area.predict(detector, image, settings)
                 else:
-                    active, _ = detector.predict(image, settings, background=True)
+                    active = scan_frame(detector, image, settings)
                 sampled += 1
                 tracks = {key: value for key, value in tracks.items() if sampled-value[1] <= 2}
                 claimed = set()

@@ -132,13 +132,13 @@ export function ImageDetection(){
     </Panel>}</>
 }
 export function VideoDetection(){
-  const [points,setPoints]=useState([]),[threshold,setThreshold]=useState(null)
+  const [points,setPoints]=useState([]),[threshold,setThreshold]=useState(null),[smallFeatures,setSmallFeatures]=useState(false)
   const [file,setFile]=useState(null),[gps,setGps]=useState(null),[sampling,setSampling]=useState(null)
   const [job,setJob]=useState(null),[status,setStatus]=useState(null),[result,setResult]=useState(null)
   const [output,setOutput]=useState(''),[busy,setBusy]=useState(false),[failure,setFailure]=useState(''),[useGps,setUseGps]=useState(false),[pollRevision,restartPoll]=useState(0)
   const config=useData('/settings')
   const stride=sampling??config.data?.frame_sampling_rate??5
-  const confidence=threshold??config.data?.confidence_threshold??.5
+  const confidence=threshold??(smallFeatures ? .25 : config.data?.confidence_threshold??.5)
   useEffect(()=>{
     if(!job)return
     const controller=new AbortController()
@@ -169,9 +169,9 @@ export function VideoDetection(){
     setPoints([])
     setFailure(message);setFile(message?null:value);setJob(null);setStatus(null);setResult(null);setOutput('')
   }
-  async function start(){
+  async function start(enhanced=smallFeatures,cutoff=confidence){
     setBusy(true);setFailure('');setJob(null);setOutput('');setResult(null);setStatus(null)
-    try{const data=await infer('video',file,{sampling:stride,confidence_threshold:confidence,...(points.length>=3?{road_area:JSON.stringify(points)}:{}),...(gps?{gps}:{})});setJob(data.id)}
+    try{const data=await infer('video',file,{sampling:stride,confidence_threshold:cutoff,small_features:String(enhanced),...(points.length>=3?{road_area:JSON.stringify(points)}:{}),...(gps?{gps}:{})});setJob(data.id)}
     catch(error){setFailure(errorText(error))}finally{setBusy(false)}
   }
   async function cancel(){try{await request('/detect/video/'+job+'/cancel',{method:'POST'});restartPoll(value=>value+1)}catch(error){toast.error(errorText(error))}}
@@ -180,15 +180,19 @@ export function VideoDetection(){
       <div className="filters"><label>Sample every N frames<input type="number" min="1" max="120" value={stride} onChange={e=>setSampling(e.target.value)} disabled={processing}/></label>
       <label>Optional timestamp-aligned GPS CSV<input type="file" accept=".csv" onChange={e=>setGps(e.target.files[0])} disabled={processing}/></label></div>
       <small>CSV columns are seconds, latitude, longitude, and optional gps_accuracy. Seconds are elapsed video time.</small>
+      <label className="check"><input type="checkbox" checked={smallFeatures} disabled={busy||processing}
+        onChange={e=>{setSmallFeatures(e.target.checked);setThreshold(null)}}/>Small potholes / drone footage</label>
+      {smallFeatures&&<small>Scans overlapping crops. Processing takes longer and candidates need review.</small>}
       <label>Confidence threshold · {Math.round(confidence*100)}%<input type="range" min=".01" max="1" step=".01" value={confidence} onChange={e=>setThreshold(+e.target.value)} disabled={processing||busy}/></label>
-      <div className="actions"><button className="primary" disabled={!file||busy||processing||(points.length>0&&points.length<3)} onClick={start}>{busy?'Uploading…':'Start processing'}</button>{processing&&<button onClick={cancel}>Cancel processing</button>}</div>
+      <div className="actions"><button className="primary" disabled={!file||busy||processing||(points.length>0&&points.length<3)} onClick={()=>start()}>{busy?'Uploading…':'Start processing'}</button>{processing&&<button onClick={cancel}>Cancel processing</button>}</div>
     </Panel>{failure&&<ErrorState message={failure} retry={job&&status?.state!=='Failed'&&status?.state!=='Cancelled'?()=>{setFailure('');setOutput('');restartPoll(value=>value+1)}:undefined}/>}
     {status&&<Panel title={'Job · '+status.state}><progress value={status.progress||0} max="100"/><p>{status.processed_frames||0} / {status.total_frames||'unknown'} frames · {status.progress||0}% {status.seconds!=null?' · '+status.seconds+' seconds':''}</p></Panel>}
     {result&&<Panel title="Tracked evidence" actions={<div className="actions"><Link to={'/history/'+job}>View in History</Link><button onClick={()=>download('/detect/video/'+job+'/result','potholewatch'+result.format,{download:true}).catch(error=>toast.error(errorText(error)))}>Download video</button></div>}>
       {output?<video src={output} aria-label="Processed video" controls playsInline onError={()=>setFailure("The video could not play. Try reloading it or download the processed file.")}/>:result.format!=='.mp4'&&<p className="notice">Download the AVI output to view it in a compatible player.</p>}
       <p>{status.tracked_detection_count} track IDs. One physical pothole can appear under multiple IDs.</p>
       {result.detections.some(item=>item.gps)&&<label className="check"><input type="checkbox" checked={useGps} onChange={e=>setUseGps(e.target.checked)}/>Use approximate aligned GPS for tracks without manual coordinates</label>}
-      <p>Select the candidates that show an actual pothole before saving.</p>
+      {!result.detections.length&&!smallFeatures&&<button type="button" onClick={()=>{setSmallFeatures(true);setThreshold(null);start(true,.25)}}>Retry for small potholes</button>}
+      {result.detections.length>0&&<p>Select the candidates that show an actual pothole before saving.</p>}
       <DetectionResult selectByDefault={false} key={job} detections={result.detections.map(item=>({...item,useSuggested:useGps}))} device={false}/>
     </Panel>}</>
 }

@@ -241,6 +241,7 @@ def create_video():
         raise BadRequest("Choose an MP4, AVI, or MOV video.")
     gps = gps_csv(request.files.get("gps"))
     configured = options(request.form)
+    configured["small_features"] = request.form.get("small_features") == "true"
     configured["road_area"] = parse_road_area(request.form.get("road_area"))
     configured["frame_sampling_rate"] = int(number(request.form.get("sampling", configured["frame_sampling_rate"]), 1, 120, "Sampling"))
     processor, detector = extension("processing"), extension("detector")
