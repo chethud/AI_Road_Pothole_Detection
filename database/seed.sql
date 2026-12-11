@@ -1,0 +1,5 @@
+-- Run after creating an administrator in Supabase Auth and setting the email below.
+-- INSERT INTO public.profiles (id, full_name, role)
+-- SELECT id, 'Road Administrator', 'admin' FROM auth.users WHERE email = 'YOUR_ADMIN_EMAIL'
+-- ON CONFLICT (id) DO UPDATE SET full_name=excluded.full_name, role=excluded.role;
+-- Synthetic sample data is initialized exclusively by the local demo repository.

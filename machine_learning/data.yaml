@@ -1,0 +1,7 @@
+# prepare_dataset.py emits the runnable manifest with an absolute dataset path.
+path: dataset
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: pothole

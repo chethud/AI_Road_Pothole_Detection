@@ -1,0 +1,39 @@
+{
+  "name": "potholewatch-next",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.9"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs --dev",
+    "build": "next build --webpack",
+    "start": "node scripts/serve.mjs",
+    "lint": "eslint src app scripts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "~2.49.0",
+    "axios": "^1.8.4",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-hot-toast": "^2.5.2",
+    "react-leaflet": "^5.0.0",
+    "recharts": "^2.15.1",
+    "tailwindcss": "^4.1.0",
+    "next": "16.5.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "eslint": "^9.23.0",
+    "globals": "^16.0.0",
+    "jsdom": "^26.0.0",
+    "vitest": "^3.1.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "react-router-dom": "^6.30.0",
+    "postcss": "^8.5.0"
+  }
+}

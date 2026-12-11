@@ -1,0 +1,24 @@
+.env
+.venv/
+venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.pt
+*.sqlite*
+backend/outputs/
+backend/uploads/
+machine_learning/dataset/
+runs/
+*.onnx
+*.onnx.download
+
+# Next.js
+.next/
+out/
+.env.local
+.env.*.local
+*.tsbuildinfo
+# Legacy local Vite checkout retained during migration
+/frontend/

@@ -1,0 +1,16 @@
+.git
+.venv
+node_modules
+.next
+frontend
+backend/outputs
+backend/uploads
+backend/.env
+**/__pycache__
+**/.pytest_cache
+.env*
+**/*.pt
+**/*.onnx
+docs
+machine_learning
+database
