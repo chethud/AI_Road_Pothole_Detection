@@ -1,18 +1,4 @@
-Flask>=3.1,<4
-Flask-Cors>=5,<7
-Flask-Limiter>=3.10,<5
-python-dotenv>=1,<2
-supabase>=2.15,<3
-reportlab>=4,<6
-Pillow>=11,<13
-numpy>=1.26,<3
-opencv-python>=4.10,<5
+-r requirements-demo.txt
 torch>=2.5,<3
 ultralytics>=8.3,<9
-pandas>=2,<3
-PyYAML>=6,<7
-pytest>=8,<10
-waitress>=3,<4
-onnxruntime>=1.20,<2
 onnx>=1.12,<2
-av>=16,<18

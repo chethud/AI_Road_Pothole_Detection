@@ -1,3 +1,4 @@
+import logging
 from hashlib import file_digest
 from threading import Lock
 from time import perf_counter
@@ -6,6 +7,54 @@ from werkzeug.exceptions import ServiceUnavailable, TooManyRequests
 from services.severity_service import severity
 
 PUBLISHED_SHA256 = "91dd7de7a110c61314ea19a958fcc85c7b3461cc6d60d87fefc08b41ac6e32c5"
+
+
+class PublishedModel:
+    """Run the pinned YOLOv8s ONNX export directly with the CPU runtime."""
+
+    def __init__(self, path):
+        import onnxruntime
+        with path.open("rb") as stream:
+            if file_digest(stream, "sha256").hexdigest() != PUBLISHED_SHA256:
+                raise ValueError("Published model checksum mismatch")
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = 2
+        options.inter_op_num_threads = 1
+        self.session = onnxruntime.InferenceSession(str(path), sess_options=options,
+                                                    providers=["CPUExecutionProvider"])
+        source = self.session.get_inputs()[0]
+        self.input_name = source.name
+        if source.shape != [1, 3, 640, 640] or self.session.get_outputs()[0].shape != [1, 5, 8400]:
+            raise ValueError("Unexpected input or output format for published model")
+
+    def boxes(self, image, settings):
+        import cv2
+        import numpy as np
+        width, height = image.size
+        scale = min(640 / width, 640 / height)
+        resized = cv2.resize(np.asarray(image), (round(width * scale), round(height * scale)))
+        top = (640 - resized.shape[0]) // 2
+        left = (640 - resized.shape[1]) // 2
+        canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
+        canvas[top:top+resized.shape[0], left:left+resized.shape[1]] = resized
+        tensor = np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], dtype=np.float32) / 255
+        predictions = self.session.run(None, {self.input_name: tensor})[0][0].T
+        predictions = predictions[predictions[:,4] > settings["confidence_threshold"]]
+        if not len(predictions):
+            return []
+        centers = predictions[:, :4]
+        scores = predictions[:,4].tolist()
+        corners = centers.copy()
+        corners[:, :2] -= centers[:, 2:] / 2
+        chosen = cv2.dnn.NMSBoxes(corners.tolist(), scores, settings["confidence_threshold"],
+                                  settings["iou_threshold"])
+        rows = []
+        for index in np.asarray(chosen).flatten()[:300]:
+            x, y, w, h = corners[index]
+            bounds = [(x-left)/scale,(y-top)/scale,(x+w-left)/scale,(y+h-top)/scale]
+            box = [float(min(limit,max(0,value))) for value,limit in zip(bounds,(width,height,width,height))]
+            rows.append((box, scores[index]))
+        return rows
 
 
 class Detector:
@@ -33,27 +82,37 @@ class Detector:
             if self.model is None:
                 if not self.path.is_file():
                     raise ServiceUnavailable("Trained model weights are unavailable.")
-                from ultralytics import YOLO
                 try:
-                    candidate = YOLO(str(self.path), task="detect" if self.path.suffix == ".onnx" else None)
-                    names = [label.strip().casefold() for label in candidate.names.values()]
-                    if names == ["0"] and self.path.suffix == ".onnx":
-                        # The publisher identifies class 0 as pothole. Only map this exact artifact.
-                        with self.path.open("rb") as model_file:
-                            if file_digest(model_file, "sha256").hexdigest() == PUBLISHED_SHA256:
-                                names = ["pothole"]
-                    if candidate.task != "detect" or names not in (["pothole"], ["potholes"]):
-                        raise ValueError("Invalid model classes")
-                    self.model = candidate
+                    if self.path.name == "published-yolov8s.onnx":
+                        self.model = PublishedModel(self.path)
+                    else:
+                        from ultralytics import YOLO
+                        candidate = YOLO(str(self.path), task="detect" if self.path.suffix == ".onnx" else None)
+                        names = [label.strip().casefold() for label in candidate.names.values()]
+                        if candidate.task != "detect" or names not in (["pothole"], ["potholes"]):
+                            raise ValueError("Invalid model classes")
+                        self.model = candidate
+                except (ImportError, OSError) as error:
+                    logging.getLogger(__name__).exception("Inference dependencies could not load")
+                    raise ServiceUnavailable("AI dependencies could not load. Run npm run check:model on this laptop.") from error
                 except Exception as error:
-                    raise ServiceUnavailable("The configured pothole model could not load.") from error
+                    logging.getLogger(__name__).exception("Pothole model initialization failed")
+                    raise ServiceUnavailable("The pothole model could not load. Run npm run check:model on this laptop.") from error
             start = perf_counter()
-            result = self.model.predict(image, imgsz=self.size, device=self.device, verbose=False,
-                                        conf=settings["confidence_threshold"], iou=settings["iou_threshold"])[0]
+            try:
+                if isinstance(self.model, PublishedModel):
+                    boxes = self.model.boxes(image, settings)
+                else:
+                    result = self.model.predict(image, imgsz=self.size, device=self.device, verbose=False,
+                                                conf=settings["confidence_threshold"], iou=settings["iou_threshold"])[0]
+                    boxes = zip(result.boxes.xyxy.cpu().tolist(), result.boxes.conf.cpu().tolist())
+            except Exception as error:
+                logging.getLogger(__name__).exception("Pothole inference failed")
+                raise ServiceUnavailable("The AI model could not analyze this image. Run npm run check:model on this laptop.") from error
             elapsed = (perf_counter() - start) * 1000
             width, height = image.size
             detections = []
-            for box, confidence in zip(result.boxes.xyxy.cpu().tolist(), result.boxes.conf.cpu().tolist()):
+            for box, confidence in boxes:
                 if box[2] <= box[0] or box[3] <= box[1]:
                     continue
                 level, ratio = severity(box, width, height, settings)

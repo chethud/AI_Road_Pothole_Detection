@@ -16,7 +16,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/pothole-env
 ENV PYTHON_BIN=/opt/pothole-env/bin/python BIND_HOST=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1 DATA_DIR=/var/potholewatch
-COPY backend/requirements.txt ./backend/requirements.txt
+COPY backend/requirements.txt backend/requirements-demo.txt ./backend/
 RUN /opt/pothole-env/bin/pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
     /opt/pothole-env/bin/pip install --no-cache-dir -r backend/requirements.txt
 COPY --from=web-build --chown=node:node /app /app

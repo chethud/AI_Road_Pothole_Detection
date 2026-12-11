@@ -18,3 +18,9 @@ DEFAULTS = {
     "default_map_longitude": 76.6394,
     "theme": "light",
 }
+
+def get_model_path(demo=False):
+    custom = ROOT / "models/best.pt"
+    published = ROOT / "models/published-yolov8s.onnx"
+    default = published if demo and not custom.is_file() and published.is_file() else custom
+    return ROOT / os.getenv("MODEL_PATH", str(default))

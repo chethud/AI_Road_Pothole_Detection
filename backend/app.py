@@ -6,7 +6,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.exceptions import HTTPException, ServiceUnavailable
 
-from config import ROOT, DEFAULTS
+from config import ROOT, get_model_path
 from middleware.auth import authenticate
 from services.database_service import Repository
 from services.storage_service import Storage
@@ -36,13 +36,9 @@ def create_app(overrides=None):
         client = create_client(url, service)
     root = Path(app.config["DATA_DIR"])
     root.mkdir(parents=True, exist_ok=True)
-    model_path = ROOT / "models/best.pt"
-    published_model = ROOT / "models/published-yolov8s.onnx"
-    if app.config["DEMO"] and not model_path.is_file() and published_model.is_file():
-        model_path = published_model
     app.extensions.update(repo=Repository(root / "demo.sqlite", client), supabase=client,
                           storage=Storage(root / "evidence", client), demo_sessions={},
-                          detector=Detector(ROOT / os.getenv("MODEL_PATH", str(model_path)),
+                          detector=Detector(get_model_path(app.config["DEMO"]),
                                             os.getenv("MODEL_DEVICE", "cpu"), int(os.getenv("MODEL_IMAGE_SIZE", "640"))),
                           processing=Processing(root / "processing"))
     CORS(app, resources={r"/api/*": {"origins": os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")}})

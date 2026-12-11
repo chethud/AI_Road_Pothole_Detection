@@ -15,8 +15,7 @@ git clone https://github.com/chethud/AI_Road_Pothole_Detection.git
 Set-Location AI_Road_Pothole_Detection
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-demo.txt
 npm ci
 .\scripts\install-demo-model.ps1
 npm run dev
@@ -29,9 +28,7 @@ git clone https://github.com/chethud/AI_Road_Pothole_Detection.git
 cd AI_Road_Pothole_Detection
 python3.11 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
-# Linux CPU wheels. On macOS, omit this line and let requirements install PyTorch.
-.venv/bin/python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python -m pip install -r backend/requirements-demo.txt
 npm ci
 bash scripts/install-demo-model.sh
 npm run dev
@@ -43,6 +40,20 @@ npm run dev
 4. Open **History** to review analyses, including runs with zero candidates. The **Field Run Planner** turns saved records into an ordered list of repair or verification stops.
 
 One command starts the Next.js website and its private Python inference process. Browsers use the public Next.js origin for both the UI and `/api`. Demo mode uses local SQLite and sample records. The model installation is optional for management features and required for real detection. The ONNX download is pinned and checksum-verified. See [model provenance](backend/models/README.md).
+
+## If detection fails on another laptop
+
+Stop the running app, pull the latest commit and install the local demo dependencies. Use the same virtual environment as the app.
+
+```powershell
+git pull
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-demo.txt
+.\scripts\install-demo-model.ps1
+npm run check:model
+npm run dev
+```
+
+The model check runs CPU inference locally, independent of the website or database. To check a specific file, run `npm run check:model -- "C:\path\to\road.jpg"`. If the check fails, its terminal traceback identifies the failing dependency or model file. If the check passes and the browser still reports an error, inspect the terminal running PotholeWatch after clicking **Detect potholes**.
 
 ## Build and host
 
@@ -86,4 +97,4 @@ Push-Location backend
 Pop-Location
 ```
 
-For custom training, see the [RDD2022 training guide](machine_learning/README.md). Video tracking and detections are estimates and can require review. The Field Run Planner uses straight-line distances for ordering and comparison.
+For custom weights and training, install `backend/requirements.txt`. For the custom training workflow, see the [RDD2022 training guide](machine_learning/README.md). Video tracking and detections are estimates and can require review. The Field Run Planner uses straight-line distances for ordering and comparison.

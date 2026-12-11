@@ -11,7 +11,8 @@
     "build": "next build --webpack",
     "start": "node scripts/serve.mjs",
     "lint": "eslint src app scripts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:model": "node scripts/check-model.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "~2.49.0",
