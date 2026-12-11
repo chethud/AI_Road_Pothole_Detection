@@ -53,7 +53,7 @@ npm run check:model
 npm run dev
 ```
 
-The model check runs CPU inference locally, independent of the website or database. To check a specific file, run `npm run check:model -- "C:\path\to\road.jpg"`. If the check fails, its terminal traceback identifies the failing dependency or model file. If the check passes and the browser still reports an error, inspect the terminal running PotholeWatch after clicking **Detect potholes**.
+The model check runs CPU inference locally, independent of the website or database. To check a specific file, run `npm run check:model -- "C:\path\to\road.jpg"`. If the check fails, its terminal traceback identifies the failing dependency or model file. If the website reports that the Python service stopped, copy the terminal output including the worker exit code and any Python fault traceback. To capture a log in PowerShell, start the app with `npm run dev 2>&1 | Tee-Object potholewatch-debug.log`, reproduce the error once, and stop with Ctrl+C. The local demo keeps the web server open after a worker exit so it can show the failure. Restart after resolving the cause.
 
 ## Build and host
 

@@ -25,8 +25,8 @@ await new Promise((done,reject)=>reservation.close(error=>error?reject(error):do
 const env={...process.env,PORT:String(internalPort),HOST:'127.0.0.1',
   DEMO_MODE:String(demo),APP_ENV:demo||dev?'development':'production',
   YOLO_CONFIG_DIR:process.env.YOLO_CONFIG_DIR||resolve(root,'backend/outputs/ultralytics')}
-const worker=spawn(python,[resolve(root,'backend/app.py')],{cwd:root,env,stdio:'inherit',windowsHide:true})
-let workerError
+const worker=spawn(python,['-X','faulthandler','-u',resolve(root,'backend/app.py')],{cwd:root,env,stdio:'inherit',windowsHide:true})
+let workerError, workerExit
 worker.once('error',error=>{workerError=error})
 let server
 let stopping=false
@@ -37,14 +37,19 @@ function stop(code=0){
   if(worker.exitCode===null) worker.kill()
   app.close().catch(()=>{}).finally(()=>process.exit(code))
 }
-worker.once('exit',code=>{
-  if(!stopping&&server){console.error('The Python inference service stopped.');stop(code||1)}
+worker.once('exit',(code,signal)=>{
+  const status=code===null?'':('0x'+(code>>>0).toString(16).padStart(8,'0'))
+  workerExit=signal?'signal '+signal:'exit code '+code+' ('+status+')'
+  if(stopping)return
+  console.error('The Python inference service stopped: '+workerExit+'.')
+  if(demo)console.error('Run npm run check:model with the same image to isolate the crash.')
+  else if(server)stop(1)
 })
 process.on('SIGINT',()=>stop())
 process.on('SIGTERM',()=>stop())
 let ready=false
 for(let attempt=0;attempt<60;attempt++){
-  if(workerError||worker.exitCode!==null)break
+  if(workerError||workerExit)break
   try{
     const response=await fetch('http://127.0.0.1:'+internalPort+'/api/health',{signal:AbortSignal.timeout(1200)})
     if(response.ok&&(await response.json()).data.backend==='online'){ready=true;break}
@@ -58,6 +63,11 @@ if(!ready){
   const handle=app.getRequestHandler()
   server=createServer((req,res)=>{
     if(!req.url?.startsWith('/api/')){handle(req,res);return}
+    if(workerExit){
+      res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'})
+      res.end(JSON.stringify({success:false,message:'The Python service stopped ('+workerExit+'). Check the terminal and run npm run check:model.',error_code:'UPSTREAM_STOPPED'}))
+      return
+    }
     const headers={...req.headers,host:'127.0.0.1:'+internalPort}
     const upstream=request({hostname:'127.0.0.1',port:internalPort,path:req.url,method:req.method,headers,timeout:180000},incoming=>{
       res.writeHead(incoming.statusCode||502,incoming.headers)
@@ -68,11 +78,11 @@ if(!ready){
     upstream.on('error',()=>{
       if(res.headersSent){res.destroy();return}
       res.writeHead(502,{'Content-Type':'application/json'})
-      res.end(JSON.stringify({success:false,message:'The inference service is temporarily unavailable.',error_code:'UPSTREAM_UNAVAILABLE'}))
+      res.end(JSON.stringify({success:false,message:'The inference service connection closed. Check the terminal for the Python exit code.',error_code:'UPSTREAM_UNAVAILABLE'}))
     })
     req.once('aborted',()=>upstream.destroy())
     req.pipe(upstream)
   })
   server.on('error',error=>{console.error(error.message);stop(1)})
-  server.listen(port,host,()=>console.log('PotholeWatch available at http://'+(host==='::1'?'[::1]':host)+':'+port))
+  server.listen(port,host,()=>console.log('PotholeWatch available at http://'+(host==='::1'?'[::1]':host)+':'+port+' (Python worker PID '+worker.pid+')'))
 }
