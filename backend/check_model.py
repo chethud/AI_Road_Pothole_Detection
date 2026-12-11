@@ -15,6 +15,9 @@ if __name__ == "__main__":
     if not path.is_file():
         sys.exit("Model file is missing. Run scripts/install-demo-model.ps1 on Windows.")
     try:
+        if path.name == "published-yolov8s.onnx":
+            import cv2
+            print(f"Engine: OpenCV DNN {cv2.__version__} (CPU)", flush=True)
         if args.image:
             with Image.open(args.image) as source:
                 image = source.convert("RGB")

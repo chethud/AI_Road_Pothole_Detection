@@ -10,22 +10,16 @@ PUBLISHED_SHA256 = "91dd7de7a110c61314ea19a958fcc85c7b3461cc6d60d87fefc08b41ac6e
 
 
 class PublishedModel:
-    """Run the pinned YOLOv8s ONNX export directly with the CPU runtime."""
+    """Run the pinned YOLOv8s ONNX export with OpenCV's CPU backend."""
 
     def __init__(self, path):
-        import onnxruntime
+        import cv2
         with path.open("rb") as stream:
             if file_digest(stream, "sha256").hexdigest() != PUBLISHED_SHA256:
                 raise ValueError("Published model checksum mismatch")
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = 2
-        options.inter_op_num_threads = 1
-        self.session = onnxruntime.InferenceSession(str(path), sess_options=options,
-                                                    providers=["CPUExecutionProvider"])
-        source = self.session.get_inputs()[0]
-        self.input_name = source.name
-        if source.shape != [1, 3, 640, 640] or self.session.get_outputs()[0].shape != [1, 5, 8400]:
-            raise ValueError("Unexpected input or output format for published model")
+        self.network = cv2.dnn.readNetFromONNX(str(path))
+        self.network.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
+        self.network.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
 
     def boxes(self, image, settings):
         import cv2
@@ -38,7 +32,11 @@ class PublishedModel:
         canvas = np.full((640, 640, 3), 114, dtype=np.uint8)
         canvas[top:top+resized.shape[0], left:left+resized.shape[1]] = resized
         tensor = np.ascontiguousarray(canvas.transpose(2, 0, 1)[None], dtype=np.float32) / 255
-        predictions = self.session.run(None, {self.input_name: tensor})[0][0].T
+        self.network.setInput(tensor)
+        output = self.network.forward()
+        if output.shape != (1, 5, 8400):
+            raise ValueError("Unexpected output format for published model")
+        predictions = output[0].T
         predictions = predictions[predictions[:,4] > settings["confidence_threshold"]]
         if not len(predictions):
             return []
